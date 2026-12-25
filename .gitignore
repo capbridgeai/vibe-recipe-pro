@@ -1,0 +1,14 @@
+# Environment variables (keep API keys out of git)
+.env
+.env.local
+.env.*.local
+
+# Vercel local CLI metadata
+.vercel
+
+# Dependencies (if installed locally for tooling)
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
