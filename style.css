@@ -11,6 +11,9 @@
   --accent-soft: #faeae3;
   --sage: #2e6b4e;
   --sage-soft: #e6f2ec;
+  --star: #e09a14;
+  --star-soft: #fdf5e4;
+  --star-empty: #d8cfc3;
   --danger-bg: #fdf0ed;
   --danger-border: #f0b8aa;
   --danger-ink: #8f2d18;
@@ -480,9 +483,36 @@ a:focus-visible {
 .card-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 0.85rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
   font-size: 0.84rem;
   color: var(--ink-muted);
+}
+
+.card-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--star-soft);
+  border: 1px solid rgba(224, 154, 20, 0.28);
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.card-rating .star-glyph {
+  color: var(--star);
+}
+
+.card-rating.is-unrated {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+  color: var(--ink-muted);
+  font-weight: 500;
 }
 
 .tag-list {
@@ -903,6 +933,266 @@ dialog.recipe-dialog[open]:where(:not([data-closing])) {
 .source-credit {
   font-size: 0.86rem;
   color: var(--ink-muted);
+}
+
+/* Ratings & Community Comments inside Modal */
+.reviews-section {
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 1.15rem;
+}
+
+.reviews-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.reviews-header h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.rating-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--star-soft);
+  border: 1px solid rgba(224, 154, 20, 0.3);
+  border-radius: 999px;
+  padding: 0.32rem 0.85rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rating-summary-pill.is-empty {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.stars-display {
+  color: var(--star);
+  letter-spacing: 0.04em;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.review-form {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1.1rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.star-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+}
+
+.star-fieldset legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink);
+  width: 100%;
+}
+
+.star-picker {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 0.2rem;
+}
+
+.star-picker input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.star-picker label {
+  font-size: 1.75rem;
+  line-height: 1;
+  color: var(--star-empty);
+  cursor: pointer;
+  padding: 0.1rem;
+  border-radius: 6px;
+  transition: color 0.12s ease, transform 0.12s ease;
+  user-select: none;
+}
+
+.star-picker label:hover,
+.star-picker label:hover ~ label,
+.star-picker input:checked ~ label {
+  color: var(--star);
+}
+
+.star-picker label:hover {
+  transform: scale(1.1);
+}
+
+.star-picker input:focus-visible + label {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.star-picker-hint {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.review-form-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.review-form textarea {
+  width: 100%;
+  min-height: 86px;
+  resize: vertical;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  padding: 0.65rem 0.85rem;
+  font: inherit;
+  font-size: 0.93rem;
+  line-height: 1.45;
+  transition: border-color 0.15s ease;
+}
+
+.review-form textarea:hover {
+  border-color: var(--border-strong);
+}
+
+.review-form textarea:focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.review-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.char-count {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.review-feedback {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 500;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-sm);
+}
+
+.review-feedback[hidden] {
+  display: none;
+}
+
+.review-feedback.is-error {
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  border: 1px solid var(--danger-border);
+}
+
+.review-feedback.is-success {
+  background: var(--sage-soft);
+  color: var(--sage);
+  border: 1px solid rgba(46, 107, 78, 0.25);
+}
+
+.reviews-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.review-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.95rem 1.05rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.review-item-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+}
+
+.review-author-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.review-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  text-transform: uppercase;
+}
+
+.review-author {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.review-date {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.review-comment {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.reviews-empty {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 0.85rem;
 }
 
 /* Footer */

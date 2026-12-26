@@ -3,6 +3,15 @@
 (() => {
   const PAGE_SIZE = 12;
   const API_ENDPOINT = '/api/recipes';
+  const REVIEWS_ENDPOINT = '/api/reviews';
+  const AUTHOR_STORAGE_KEY = 'smart_recipe_author_name';
+  const RATING_LABELS = {
+    1: '1 star — Needs work',
+    2: '2 stars — Fair',
+    3: '3 stars — Good',
+    4: '4 stars — Really tasty',
+    5: '5 stars — Loved it!',
+  };
   const FALLBACK_IMAGE =
     'data:image/svg+xml;charset=UTF-8,' +
     encodeURIComponent(
@@ -46,7 +55,10 @@
     isLoading: false,
     searchController: null,
     detailController: null,
+    reviewsController: null,
     detailCache: new Map(),
+    ratingSummaries: new Map(),
+    cardRatingEls: new Map(),
   };
 
   // --- Modern Dialog Top-Layer Exit & Light-Dismiss Fallbacks ---
@@ -75,6 +87,10 @@
     if (state.detailController) {
       state.detailController.abort();
       state.detailController = null;
+    }
+    if (state.reviewsController) {
+      state.reviewsController.abort();
+      state.reviewsController = null;
     }
     if (!supportsTopLayerExit()) {
       recipeDialog.setAttribute('data-closing', '');
@@ -223,6 +239,8 @@
 
     const meta = document.createElement('div');
     meta.className = 'card-meta';
+
+    const metaText = document.createElement('span');
     const metaParts = [];
     if (typeof recipe.servings === 'number') {
       metaParts.push(`${recipe.servings} serving${recipe.servings === 1 ? '' : 's'}`);
@@ -230,7 +248,14 @@
     if (Array.isArray(recipe.cuisines) && recipe.cuisines.length > 0) {
       metaParts.push(recipe.cuisines[0]);
     }
-    meta.textContent = metaParts.join(' · ') || 'Full recipe & instructions';
+    metaText.textContent = metaParts.join(' · ') || 'Full recipe & instructions';
+
+    const ratingBadge = document.createElement('span');
+    ratingBadge.className = 'card-rating is-unrated';
+    updateCardRatingBadge(ratingBadge, state.ratingSummaries.get(String(recipe.id)));
+    state.cardRatingEls.set(String(recipe.id), ratingBadge);
+
+    meta.append(metaText, ratingBadge);
 
     body.append(title, meta);
 
@@ -331,6 +356,7 @@
 
       if (!append) {
         recipeGrid.replaceChildren();
+        state.cardRatingEls.clear();
         state.loadedCount = 0;
       }
 
@@ -340,6 +366,9 @@
       }
       recipeGrid.appendChild(fragment);
       state.loadedCount += recipes.length;
+
+      // Load shared community star ratings for visible cards in the background
+      fetchBatchRatings(recipes.map((r) => r.id));
 
       if (state.loadedCount === 0) {
         emptyState.hidden = false;
@@ -581,6 +610,414 @@
 
       dialogBody.appendChild(footer);
     }
+
+    // Community Star Ratings & Comments section
+    dialogBody.appendChild(buildReviewsSection(detail.id));
+  }
+
+  function renderStarString(rating) {
+    const rounded = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+    return `${'★'.repeat(rounded)}${'☆'.repeat(5 - rounded)}`;
+  }
+
+  function formatReviewDate(isoDate) {
+    if (!isoDate) return '';
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date(isoDate));
+    } catch {
+      return '';
+    }
+  }
+
+  function updateCardRatingBadge(el, summary) {
+    if (!el) return;
+    el.replaceChildren();
+    if (summary && summary.count > 0 && typeof summary.average === 'number') {
+      el.classList.remove('is-unrated');
+      const star = document.createElement('span');
+      star.className = 'star-glyph';
+      star.setAttribute('aria-hidden', 'true');
+      star.textContent = '★';
+      const label = document.createElement('span');
+      label.textContent = `${summary.average.toFixed(1)} (${summary.count})`;
+      el.setAttribute(
+        'aria-label',
+        `Rated ${summary.average.toFixed(1)} out of 5 from ${summary.count} review${
+          summary.count === 1 ? '' : 's'
+        }`
+      );
+      el.append(star, label);
+    } else {
+      el.classList.add('is-unrated');
+      el.textContent = '☆ Rate';
+      el.setAttribute('aria-label', 'No ratings yet');
+    }
+  }
+
+  function syncRecipeSummary(recipeId, summary) {
+    const key = String(recipeId);
+    state.ratingSummaries.set(key, summary);
+    const cardEl = state.cardRatingEls.get(key);
+    if (cardEl) {
+      updateCardRatingBadge(cardEl, summary);
+    }
+  }
+
+  async function fetchBatchRatings(recipeIds) {
+    const ids = recipeIds.map((id) => String(id)).filter((id) => /^\d+$/.test(id));
+    if (ids.length === 0) return;
+
+    try {
+      const response = await fetch(
+        `${REVIEWS_ENDPOINT}?recipeIds=${encodeURIComponent(ids.join(','))}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (!response.ok) return;
+      const payload = await response.json();
+      const summaries = payload && payload.summaries ? payload.summaries : {};
+      for (const [id, summary] of Object.entries(summaries)) {
+        syncRecipeSummary(id, summary);
+      }
+    } catch {
+      // Non-fatal: keep cards usable even if rating badges fail to load
+    }
+  }
+
+  function createReviewItem(review) {
+    const li = document.createElement('li');
+    li.className = 'review-item';
+
+    const header = document.createElement('div');
+    header.className = 'review-item-header';
+
+    const authorWrap = document.createElement('div');
+    authorWrap.className = 'review-author-wrap';
+
+    const avatar = document.createElement('span');
+    avatar.className = 'review-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = (review.authorName || 'H').trim().charAt(0) || 'H';
+
+    const name = document.createElement('span');
+    name.className = 'review-author';
+    name.textContent = review.authorName || 'Home Cook';
+
+    const stars = document.createElement('span');
+    stars.className = 'stars-display';
+    stars.textContent = renderStarString(review.rating);
+    stars.setAttribute('aria-label', `${review.rating} out of 5 stars`);
+
+    authorWrap.append(avatar, name, stars);
+
+    const date = document.createElement('time');
+    date.className = 'review-date';
+    if (review.createdAt) date.dateTime = review.createdAt;
+    date.textContent = formatReviewDate(review.createdAt);
+
+    header.append(authorWrap, date);
+
+    const comment = document.createElement('p');
+    comment.className = 'review-comment';
+    comment.textContent = review.comment;
+
+    li.append(header, comment);
+    return li;
+  }
+
+  function buildReviewsSection(recipeId) {
+    const section = document.createElement('section');
+    section.className = 'reviews-section';
+    section.setAttribute('aria-labelledby', 'reviewsHeading');
+
+    const header = document.createElement('div');
+    header.className = 'reviews-header';
+
+    const heading = document.createElement('h3');
+    heading.id = 'reviewsHeading';
+    heading.textContent = 'Ratings & Comments';
+
+    const summaryPill = document.createElement('div');
+    summaryPill.className = 'rating-summary-pill is-empty';
+    summaryPill.textContent = 'Loading ratings…';
+
+    header.append(heading, summaryPill);
+    section.appendChild(header);
+
+    function renderSummaryPill(summary) {
+      summaryPill.replaceChildren();
+      if (summary && summary.count > 0 && typeof summary.average === 'number') {
+        summaryPill.classList.remove('is-empty');
+        const stars = document.createElement('span');
+        stars.className = 'stars-display';
+        stars.setAttribute('aria-hidden', 'true');
+        stars.textContent = renderStarString(summary.average);
+        const text = document.createElement('span');
+        text.textContent = `${summary.average.toFixed(1)} / 5 (${summary.count} review${
+          summary.count === 1 ? '' : 's'
+        })`;
+        summaryPill.append(stars, text);
+      } else {
+        summaryPill.classList.add('is-empty');
+        summaryPill.textContent = 'No ratings yet — be the first!';
+      }
+    }
+
+    // Form for submitting a rating + comment
+    const form = document.createElement('form');
+    form.className = 'review-form';
+    form.noValidate = true;
+
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'star-fieldset';
+
+    const legend = document.createElement('legend');
+    legend.textContent = 'Rate this recipe';
+    fieldset.appendChild(legend);
+
+    const starPicker = document.createElement('div');
+    starPicker.className = 'star-picker';
+
+    const starHint = document.createElement('span');
+    starHint.className = 'star-picker-hint';
+    starHint.textContent = 'Choose 1 to 5 stars';
+
+    let selectedRating = 0;
+    for (let value = 5; value >= 1; value -= 1) {
+      const inputId = `star-${recipeId}-${value}`;
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'rating';
+      radio.id = inputId;
+      radio.value = String(value);
+      radio.addEventListener('change', () => {
+        selectedRating = value;
+        starHint.textContent = RATING_LABELS[value];
+      });
+
+      const label = document.createElement('label');
+      label.htmlFor = inputId;
+      label.textContent = '★';
+      label.title = RATING_LABELS[value];
+      label.setAttribute('aria-label', `${value} star${value === 1 ? '' : 's'}`);
+
+      starPicker.append(radio, label);
+    }
+
+    fieldset.append(starPicker, starHint);
+
+    const formGrid = document.createElement('div');
+    formGrid.className = 'review-form-grid';
+
+    const nameField = document.createElement('div');
+    nameField.className = 'field';
+    const nameLabel = document.createElement('label');
+    nameLabel.htmlFor = `reviewAuthor-${recipeId}`;
+    nameLabel.textContent = 'Your name ';
+    const nameHint = document.createElement('span');
+    nameHint.className = 'label-hint';
+    nameHint.textContent = '(optional)';
+    nameLabel.appendChild(nameHint);
+
+    const nameInput = document.createElement('input');
+    nameInput.id = `reviewAuthor-${recipeId}`;
+    nameInput.type = 'text';
+    nameInput.maxLength = 50;
+    nameInput.placeholder = 'Home Cook';
+    try {
+      nameInput.value = localStorage.getItem(AUTHOR_STORAGE_KEY) || '';
+    } catch {
+      // Ignore storage errors
+    }
+    nameField.append(nameLabel, nameInput);
+
+    const commentField = document.createElement('div');
+    commentField.className = 'field';
+    const commentLabel = document.createElement('label');
+    commentLabel.htmlFor = `reviewComment-${recipeId}`;
+    commentLabel.textContent = 'Your comment';
+
+    const commentInput = document.createElement('textarea');
+    commentInput.id = `reviewComment-${recipeId}`;
+    commentInput.maxLength = 600;
+    commentInput.placeholder = 'Share how it turned out, any swaps you made, or cooking tips…';
+    commentField.append(commentLabel, commentInput);
+
+    formGrid.append(nameField, commentField);
+
+    const feedback = document.createElement('p');
+    feedback.className = 'review-feedback';
+    feedback.hidden = true;
+    feedback.setAttribute('aria-live', 'polite');
+
+    const formFooter = document.createElement('div');
+    formFooter.className = 'review-form-footer';
+
+    const charCount = document.createElement('span');
+    charCount.className = 'char-count';
+    charCount.textContent = '0 / 600';
+
+    commentInput.addEventListener('input', () => {
+      charCount.textContent = `${commentInput.value.length} / 600`;
+    });
+
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    submitBtn.className = 'btn btn-primary';
+    submitBtn.textContent = 'Post Review';
+
+    formFooter.append(charCount, submitBtn);
+    form.append(fieldset, formGrid, feedback, formFooter);
+    section.appendChild(form);
+
+    // Existing reviews list
+    const listWrap = document.createElement('div');
+    const loadingMsg = document.createElement('p');
+    loadingMsg.className = 'reviews-empty';
+    loadingMsg.textContent = 'Loading community comments…';
+    listWrap.appendChild(loadingMsg);
+    section.appendChild(listWrap);
+
+    let currentReviews = [];
+
+    function renderReviewsList() {
+      listWrap.replaceChildren();
+      if (currentReviews.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'reviews-empty';
+        empty.textContent = 'No comments yet. Tried this recipe? Leave the first review above!';
+        listWrap.appendChild(empty);
+        return;
+      }
+      const ul = document.createElement('ul');
+      ul.className = 'reviews-list';
+      const fragment = document.createDocumentFragment();
+      for (const review of currentReviews) {
+        fragment.appendChild(createReviewItem(review));
+      }
+      ul.appendChild(fragment);
+      listWrap.appendChild(ul);
+    }
+
+    function showFeedback(message, type) {
+      feedback.textContent = message;
+      feedback.className = `review-feedback ${type === 'success' ? 'is-success' : 'is-error'}`;
+      feedback.hidden = false;
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      feedback.hidden = true;
+
+      if (selectedRating < 1 || selectedRating > 5) {
+        showFeedback('Please choose a star rating (1 to 5 stars).', 'error');
+        return;
+      }
+
+      const commentText = commentInput.value.trim();
+      if (!commentText) {
+        showFeedback('Please write a short comment before posting.', 'error');
+        commentInput.focus();
+        return;
+      }
+
+      const authorName = nameInput.value.trim();
+      if (authorName) {
+        try {
+          localStorage.setItem(AUTHOR_STORAGE_KEY, authorName);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Posting…';
+
+      try {
+        const response = await fetch(REVIEWS_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            recipeId,
+            authorName: authorName || 'Home Cook',
+            rating: selectedRating,
+            comment: commentText,
+          }),
+        });
+
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload?.error || 'Could not post review.');
+        }
+
+        if (payload.review) {
+          currentReviews = [payload.review, ...currentReviews];
+          renderReviewsList();
+        }
+        if (payload.summary) {
+          renderSummaryPill(payload.summary);
+          syncRecipeSummary(recipeId, payload.summary);
+        }
+
+        commentInput.value = '';
+        charCount.textContent = '0 / 600';
+        form.querySelectorAll('input[name="rating"]').forEach((r) => {
+          r.checked = false;
+        });
+        selectedRating = 0;
+        starHint.textContent = 'Choose 1 to 5 stars';
+        showFeedback('Thanks! Your rating and comment are now live for everyone.', 'success');
+      } catch (err) {
+        showFeedback(err.message || 'Could not post review. Please try again.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Post Review';
+      }
+    });
+
+    // Fetch existing reviews for this recipe
+    if (state.reviewsController) {
+      state.reviewsController.abort();
+    }
+    const controller = new AbortController();
+    state.reviewsController = controller;
+
+    fetch(`${REVIEWS_ENDPOINT}?recipeId=${encodeURIComponent(String(recipeId))}`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error || 'Could not load reviews.');
+        currentReviews = Array.isArray(payload.reviews) ? payload.reviews : [];
+        if (payload.summary) {
+          renderSummaryPill(payload.summary);
+          syncRecipeSummary(recipeId, payload.summary);
+        }
+        renderReviewsList();
+      })
+      .catch((err) => {
+        if (err && err.name === 'AbortError') return;
+        renderSummaryPill(state.ratingSummaries.get(String(recipeId)) || { count: 0, average: null });
+        listWrap.replaceChildren();
+        const errMsg = document.createElement('p');
+        errMsg.className = 'reviews-empty';
+        errMsg.textContent = 'Could not load reviews right now.';
+        listWrap.appendChild(errMsg);
+      })
+      .finally(() => {
+        if (state.reviewsController === controller) {
+          state.reviewsController = null;
+        }
+      });
+
+    return section;
   }
 
   async function openRecipeDetails(recipeSummary, { bypassCache = false } = {}) {
