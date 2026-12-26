@@ -2,6 +2,7 @@
 
 (() => {
   const PAGE_SIZE = 12;
+  const QUICK_MEAL_MAX_MINUTES = 30;
   const API_ENDPOINT = '/api/recipes';
   const REVIEWS_ENDPOINT = '/api/reviews';
   const AUTHOR_STORAGE_KEY = 'smart_recipe_author_name';
@@ -207,8 +208,13 @@
   }
 
   function createRecipeCard(recipe) {
+    const isQuickMeal =
+      typeof recipe.readyInMinutes === 'number' &&
+      recipe.readyInMinutes > 0 &&
+      recipe.readyInMinutes <= QUICK_MEAL_MAX_MINUTES;
+
     const article = document.createElement('article');
-    article.className = 'recipe-card';
+    article.className = isQuickMeal ? 'recipe-card is-quick-meal' : 'recipe-card';
 
     const media = document.createElement('div');
     media.className = 'card-media';
@@ -222,6 +228,13 @@
       if (img.src !== FALLBACK_IMAGE) img.src = FALLBACK_IMAGE;
     });
     media.appendChild(img);
+
+    if (isQuickMeal) {
+      const quickBadge = document.createElement('span');
+      quickBadge.className = 'card-quick-badge';
+      quickBadge.textContent = '⚡ Quick Meal';
+      media.appendChild(quickBadge);
+    }
 
     if (typeof recipe.readyInMinutes === 'number') {
       const timePill = document.createElement('span');
@@ -460,6 +473,16 @@
 
     const stats = document.createElement('div');
     stats.className = 'detail-stats';
+    if (
+      typeof detail.readyInMinutes === 'number' &&
+      detail.readyInMinutes > 0 &&
+      detail.readyInMinutes <= QUICK_MEAL_MAX_MINUTES
+    ) {
+      const quickPill = document.createElement('span');
+      quickPill.className = 'stat-pill is-quick-meal';
+      quickPill.textContent = '⚡ Quick Meal';
+      stats.appendChild(quickPill);
+    }
     if (typeof detail.readyInMinutes === 'number') {
       const pill = document.createElement('span');
       pill.className = 'stat-pill';
